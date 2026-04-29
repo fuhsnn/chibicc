@@ -1500,6 +1500,21 @@ static bool is_typename(Token *tok) {
   return hashmap_get2(&map, tok->loc, tok->len) || find_typedef(tok);
 }
 
+static void static_assertion(Token **rest, Token *tok) {
+  tok = skip(tok, "(");
+  int64_t result = const_expr(&tok, tok);
+  if (!result)
+   error_tok(tok, "static assertion failed");
+
+  if (equal(tok, ",")) {
+    if (tok->next->kind != TK_STR)
+      error_tok(tok, "expected string literal");
+    tok = tok->next->next;
+  }
+  tok = skip(tok, ")");
+  *rest = skip(tok, ";");
+}
+
 // asm-stmt = "asm" ("volatile" | "inline")* "(" string-literal ")"
 static Node *asm_stmt(Token **rest, Token *tok) {
   Node *node = new_node(ND_ASM, tok);
@@ -1755,6 +1770,11 @@ static Node *compound_stmt(Token **rest, Token *tok) {
   enter_scope();
 
   while (!equal(tok, "}")) {
+    if (equal(tok, "_Static_assert")) {
+      static_assertion(&tok, tok->next);
+      continue;
+    }
+
     if (is_typename(tok) && !equal(tok->next, ":")) {
       VarAttr attr = {};
       Type *basety = declspec(&tok, tok, &attr);
@@ -3323,6 +3343,11 @@ Obj *parse(Token *tok) {
   globals = NULL;
 
   while (tok->kind != TK_EOF) {
+    if (equal(tok, "_Static_assert")) {
+      static_assertion(&tok, tok->next);
+      continue;
+    }
+
     VarAttr attr = {};
     Type *basety = declspec(&tok, tok, &attr);
 
